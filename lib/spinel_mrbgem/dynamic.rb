@@ -8,11 +8,7 @@ module SpinelMrbgem
   module Dynamic
     module_function
 
-    Host = Data.define(:objects, :keep, :link, :defines, :includes)
-
     Lib = Data.define(:name, :classes)
-
-    INTERPRETER_OPTIONS = ["--disable=frozen-string-literal"].freeze
 
     GEMS = {}
 
@@ -27,31 +23,48 @@ module SpinelMrbgem
       "#{defs}static const char *const *const sx_inst[SX_N] = { #{rows.('i')} };\nstatic const char *const *const sx_sing[SX_N] = { #{rows.('s')} };"
     end
 
-    #: (Array[Klass], String, String) -> String
-    def bridge(classes, feature, fluxpinel)
+    #: (Array[Klass], String, String, Array[String]) -> String
+    def bridge(classes, feature, fluxpinel, includes)
       exported = classes.reject { _1.kind == "exception" }.map(&:path)
       lookups = exported.each_with_index.map { |path, i| "    @classes[#{i}] = Fluxpinel.eval(#{path.inspect})\n" }.join
       <<~RUBY
         require_relative #{File.join(fluxpinel, "kernel", "fluxpinel").inspect}
 
+        module SpinelMrbgemPicoRuby
+          ffi_func :sx_picoruby_run, [:str], :int
+        end
+
         class #{Proxy::BRIDGE}
           @objs = {}
           @next = 0
           @classes = {}
+          @send = nil
           @slots = #{exported.each_with_index.to_h.inspect}
 
           #: () -> untyped
           def self.it = #{Proxy::BRIDGE}
 
+          #: (Array[String]) -> nil
+          def self.main(args)
+            SpinelMrbgemPicoRuby.sx_picoruby_run(args[0])
+            nil
+          end
+
           def self.start
+            Fluxpinel.frozen_string_literal(0)
+            Fluxpinel.eval(#{"$LOAD_PATH.unshift(*#{includes.inspect})".inspect})
+            @send = Fluxpinel.eval("->(r, n, a, k, b) { b ? r.public_send(n, *a, **k) { |*x| #{Proxy::BRIDGE}.yield_to(b, x) } : r.public_send(n, *a, **k) }")
             Fluxpinel.eval(#{"require #{feature.inspect}".inspect})
         #{lookups}    0
           end
 
           def self.klass(i) = @classes[i]
 
+          #: (Proc, Array[untyped]) -> untyped
+          def self.yield_to(b, x) = b.call(*x)
+
         #{Proxy::BOXES}
-          def self.dispatch(recv, name, args, kw, blk) = Fluxpinel.call_kw(recv, name, args, kw, blk)
+          def self.dispatch(recv, name, args, kw, blk) = Fluxpinel.call(@send, "call", [recv, name, args, kw, blk])
 
           def self.responds(recv, name) = Fluxpinel.call(recv, "respond_to?", [name])
 
@@ -69,46 +82,42 @@ module SpinelMrbgem
       RUBY
     end
 
-    #: (String, Array[String], Array[String]) -> String
-    def binding_c(name, includes, keep)
-      argv = [name, *INTERPRETER_OPTIONS, *includes.map { "-I#{_1}" }]
+    #: (String) -> String
+    def binding_c(name)
       <<~C
-        #include <string.h>
         #if defined(PICORB_VM_MRUBYC)
         #include <mrubyc.h>
-        #else
-        #include <mruby.h>
-        #endif
-        int fx_embed_init(int argc, char **argv);
-        int fx_embed_end(void);
-        #if defined(PICORB_VM_MRUBYC)
         void sx_proxy_init(mrbc_vm *vm);
-        #else
-        void sx_proxy_init(mrb_state *mrb);
-        void sx_proxy_final(void);
-        #endif
-        static char *sx_argv[] = { #{[*argv.map(&:inspect), 'NULL'].join(', ')} };
-        #{keep.map { "extern char #{_1};\n" }.join}static const void *const sx_keep[] = { #{[*keep.map { "&#{_1}" }, 'NULL'].join(', ')} };
-        static const void *volatile sx_held;
-        #if defined(PICORB_VM_MRUBYC)
         void mrbc_#{name}_init(mrbc_vm *vm) {
-          if (fx_embed_init(#{argv.length}, sx_argv)) { mrbc_raise(vm, MRBC_CLASS(RuntimeError), "Fluxpinel did not start"); return; }
-          sx_held = sx_keep;
           sx_proxy_init(vm);
         }
         #else
+        #include <mruby.h>
+        void sx_proxy_init(mrb_state *mrb);
+        void sx_proxy_final(void);
         void mrb_picoruby_#{name}_gem_init(mrb_state *mrb) {
-          if (fx_embed_init(#{argv.length}, sx_argv)) mrb_raise(mrb, E_RUNTIME_ERROR, "Fluxpinel did not start");
-          sx_held = sx_keep;
           sx_proxy_init(mrb);
         }
 
         void mrb_picoruby_#{name}_gem_final(mrb_state *mrb) {
           (void)mrb;
           sx_proxy_final();
-          fx_embed_end();
         }
         #endif
+      C
+    end
+
+    #: (String) -> String
+    def main_c(picoruby)
+      <<~C
+        #include <string.h>
+        #define main sx_picoruby_main
+        #include #{picoruby.inspect}
+        #undef main
+        int sx_picoruby_run(const char *path) {
+          char *argv[] = { "picoruby", path ? strdup(path) : NULL, NULL };
+          return sx_picoruby_main(path ? 2 : 1, argv);
+        }
       C
     end
 
@@ -157,45 +166,62 @@ module SpinelMrbgem
       obj = File.join(spec.build_dir, "obj")
       src = File.join(gen, "src")
       kernel = File.join(gen, "#{name}_kernel.rb")
+      host = File.join(gen, "host")
       FileUtils.mkdir_p(src)
-      File.write(kernel, bridge(classes, info["feature"], File.join(spinel.root, "fluxpinel")))
-      host = host_lib(spinel, kernel, File.join(gen, "host"))
-      File.write(File.join(src, "proxy.c"), Proxy.render(Lib.new(name:, classes:), members: info["members"]))
-      File.write(File.join(src, "binding.c"), binding_c(name, info["includes"].map { File.join(dir, _1) }, host.keep))
-      spec.cc.define_rules(obj, src)
-      spec.cc.defines.concat(host.defines)
-      spec.cc.include_paths.concat(host.includes)
-      build.linker.flags_after_libraries.concat(host.link - build.linker.flags_after_libraries)
-      spec.objs.concat(%w[proxy binding].map { spec.objfile(File.join(obj, _1)) }, host.objects)
-    end
-
-    #: (Spinel, String, String) -> Host
-    def host_lib(spinel, kernel, out)
       fx = File.join(spinel.root, "fluxpinel")
-      raise Error, "#{fx} has no embed mode (src/fluxpinel_embed.h); use a spinel whose fluxpinel has it" unless File.file?(File.join(fx, "src", "fluxpinel_embed.h"))
-      FileUtils.mkdir_p(out)
-      make = lambda do |*args|
-        text, status = Open3.capture2e("make", "-C", fx, "SPINEL=#{spinel.root}", "RUBY=#{RbConfig.ruby}", *args)
-        raise Error, "make #{args.join(' ')} failed:\n#{text}" unless status.success?
-        text
-      end
-      make.("host-lib", "HOST=#{out}", "KERNEL=#{kernel}", "KERNEL_ENTRIES=#{Proxy::BRIDGE}.it")
-      cflags = Shellwords.split(File.read(File.join(out, "embed.cflags")))
-      tokens = Shellwords.split(File.read(File.join(out, "embed.flags")))
-      objects, rest = tokens.reject { _1.start_with?("-Wl,-u,") }.partition { _1.end_with?(".o") }
-      prism, rest = rest.partition { File.basename(_1) == "libprism.a" }
-      object = isolate(File.join(out, "embed.o"), prism.first, File.join(out, "embed_prism.o"))
-      keep = tokens.filter_map { _1[/\A-Wl,-u,(.+)\z/, 1] } + objects.flat_map { symbols(_1) }
-      keep = keep.map { _1.sub(/\A_(?=sp_)/, "") }.uniq
-      Host.new(objects: [object, *objects], keep:, link: rest, defines: cflags.grep(/\A-D/).map { _1.delete_prefix("-D") },
-               includes: cflags.grep(/\A-I/).map { _1.delete_prefix("-I") })
+      File.write(kernel, bridge(classes, info["feature"], fx, info["includes"].map { File.join(dir, _1) }))
+      args = make_args(spinel, kernel, host)
+      make(fx, "#{host}/kernel.c", *args)
+      File.write(File.join(src, "proxy.c"), Proxy.render(Lib.new(name:, classes:), members: info["members"]))
+      File.write(File.join(src, "binding.c"), binding_c(name))
+      spec.cc.define_rules(obj, src)
+      spec.cc.defines.concat(kernel_defines(fx, host, args))
+      spec.cc.include_paths.concat([host, File.join(spinel.root, "lib")])
+      spec.objs.concat(%w[proxy binding].map { spec.objfile(File.join(obj, _1)) })
+      relink(spec, fx, host, args, File.join(gen, "main"))
     end
 
-    #: (String) -> Array[String]
-    def symbols(object)
-      text, status = Open3.capture2e("nm", "-g", "--defined-only", object)
-      raise Error, "nm #{object} failed:\n#{text}" unless status.success?
-      text.lines.map(&:split).select { _1.length == 3 && _1[1] != "C" }.map(&:last)
+    #: (Spinel, String, String) -> Array[String]
+    def make_args(spinel, kernel, host)
+      ["SPINEL=#{spinel.root}", "RUBY=#{RbConfig.ruby}", "HOST=#{host}", "KERNEL=#{kernel}",
+       "KERNEL_ENTRIES=#{Proxy::BRIDGE}.it,#{Proxy::BRIDGE}.main", "KERNEL_MAIN=#{Proxy::BRIDGE}.main"]
+    end
+
+    #: (String, *String) -> String
+    def make(fx, *args)
+      text, status = Open3.capture2e("make", "-C", fx, *args)
+      raise Error, "make #{args.join(' ')} failed:\n#{text}" unless status.success?
+      text
+    end
+
+    #: (String, String, Array[String]) -> Array[String]
+    def kernel_defines(fx, host, args)
+      line = make(fx, "-n", "#{host}/fluxpinel", *args).gsub("\\\n", " ").lines.find { _1.include?("src/main.c") } or
+        raise Error, "make -n #{host}/fluxpinel printed no compile of src/main.c"
+      sp = Shellwords.split(line).grep(/\A-DSP_/).map { _1.delete_prefix("-D") }
+      kernel = File.read(File.join(host, "kernel_defines.h")).scan(/^#define (\w+)(?: (.*))?$/)
+      sp + kernel.reject { _1.first == "SPINEL_EXT_KERNEL" }.map { |n, v| v ? "#{n}=#{v}" : n }
+    end
+
+    #: (untyped, String, String, Array[String], String) -> void
+    def relink(spec, fx, host, args, dir)
+      build = spec.build
+      bin = build.gems["picoruby-bin-picoruby"] or raise Error, "--dynamic needs picoruby-bin-picoruby in the build"
+      exe = build.exefile(File.join(build.build_dir, "bin", build.picoruby? ? "picoruby" : "femtoruby"))
+      FileUtils.mkdir_p(dir)
+      src = File.join(dir, "sx_main.c")
+      File.write(src, main_c(File.join(bin.dir, "tools", "picoruby", "picoruby.c")))
+      Rake::Task[exe].clear_actions if Rake::Task.task_defined?(exe)
+      Rake::Task.define_task(exe => [build.libmruby_static]) do
+        main = File.join(dir, "sx_main.o")
+        bin.cc.run(main, src)
+        all = isolate(main, build.libmruby_static, File.join(dir, "picoruby_all.o"))
+        libs = [*build.linker.library_paths.map { "-L#{_1}" }, *build.linker.libraries.map { "-l#{_1}" },
+                *build.linker.flags_after_libraries]
+        make(fx, "#{host}/fluxpinel", *args, "HOST_LIBS=#{[all, *libs].join(' ')}")
+        FileUtils.mkdir_p(File.dirname(exe))
+        FileUtils.cp(File.join(host, "fluxpinel"), exe)
+      end
     end
 
     #: (String, String, String) -> String

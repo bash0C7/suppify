@@ -50,7 +50,7 @@ def lively_spec = Gem::Specification.load(File.join(GEM_HOME, "specifications/li
 
 def fluxpinel_spinel = ENV.fetch("FLUXPINEL_SPINEL", "")
 
-def fluxpinel? = !fluxpinel_spinel.empty? && File.file?(File.join(SpinelMrbgem::Spinel.new(bin: fluxpinel_spinel).root, "fluxpinel", "src", "fluxpinel_embed.h"))
+def fluxpinel? = !fluxpinel_spinel.empty? && File.file?(File.join(SpinelMrbgem::Spinel.new(bin: fluxpinel_spinel).root, "fluxpinel", "Makefile"))
 
 def lively_dynamic_gem(dir, spinel: SpinelMrbgem::Spinel.new(bin: fluxpinel_spinel))
   SpinelMrbgem::CLI.run(["--gem", "lively", "--dynamic", "-d", dir], spinel:, gems: Gems.new([lively_spec]))

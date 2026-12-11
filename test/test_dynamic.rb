@@ -12,12 +12,16 @@ class TestDynamic < Test::Unit::TestCase
   end
 
   def test_the_bridge_requires_the_feature_and_looks_each_class_up_by_its_path
-    ruby = SpinelMrbgem::Dynamic.bridge(@classes, "lively", "/spinel/fluxpinel")
+    ruby = SpinelMrbgem::Dynamic.bridge(@classes, "lively", "/spinel/fluxpinel", ["/g/lib"])
     assert_include ruby, %(require_relative "/spinel/fluxpinel/kernel/fluxpinel"\n)
+    assert_include ruby, "  ffi_func :sx_picoruby_run, [:str], :int\n"
+    assert_include ruby, "  def self.main(args)\n    SpinelMrbgemPicoRuby.sx_picoruby_run(args[0])\n"
     assert_include ruby, %(  @slots = {"Lively" => 0, "Lively::Greeter" => 1}\n)
+    assert_include ruby, %(  def self.start\n    Fluxpinel.frozen_string_literal(0)\n    Fluxpinel.eval("$LOAD_PATH.unshift(*[\\"/g/lib\\"])")\n)
     assert_include ruby, %(    Fluxpinel.eval("require \\"lively\\"")\n    @classes[0] = Fluxpinel.eval("Lively")\n    @classes[1] = Fluxpinel.eval("Lively::Greeter")\n)
     assert_include ruby, "  #: () -> untyped\n  def self.it = SpinelMrbgemBridge\n"
-    assert_include ruby, "  def self.dispatch(recv, name, args, kw, blk) = Fluxpinel.call_kw(recv, name, args, kw, blk)\n"
+    assert_include ruby, "SpinelMrbgemBridge.yield_to(b, x)"
+    assert_include ruby, %(  def self.dispatch(recv, name, args, kw, blk) = Fluxpinel.call(@send, "call", [recv, name, args, kw, blk])\n)
     assert_nothing_raised { RubyVM::InstructionSequence.compile(ruby) }
   end
 
@@ -29,14 +33,20 @@ class TestDynamic < Test::Unit::TestCase
     assert_include c, "static const char *const *const sx_sing[SX_N] = { sx_s0, sx_s1, sx_s2 };"
   end
 
-  def test_the_binding_starts_fluxpinel_with_the_load_path_and_ends_it_with_the_gem
-    c = SpinelMrbgem::Dynamic.binding_c("lively", ["/g/kernel/load_path/0/lib"], ["sp_ffi_dlopen"])
-    assert_include c, %(static char *sx_argv[] = { "lively", "--disable=frozen-string-literal", "-I/g/kernel/load_path/0/lib", NULL };)
-    assert_include c, "if (fx_embed_init(3, sx_argv)) mrb_raise(mrb, E_RUNTIME_ERROR"
-    assert_include c, "extern char sp_ffi_dlopen;\n"
-    assert_include c, "static const void *const sx_keep[] = { &sp_ffi_dlopen, NULL };"
-    assert_include c, "void mrb_picoruby_lively_gem_final(mrb_state *mrb) {\n  (void)mrb;\n  sx_proxy_final();\n  fx_embed_end();\n}"
-    assert_include c, "void mrbc_lively_init(mrbc_vm *vm) {"
+  def test_the_binding_starts_the_proxies_and_ends_them_with_the_gem
+    c = SpinelMrbgem::Dynamic.binding_c("lively")
+    assert_include c, "void mrbc_lively_init(mrbc_vm *vm) {\n  sx_proxy_init(vm);\n}"
+    assert_include c, "void mrb_picoruby_lively_gem_init(mrb_state *mrb) {\n  sx_proxy_init(mrb);\n}"
+    assert_include c, "void mrb_picoruby_lively_gem_final(mrb_state *mrb) {\n  (void)mrb;\n  sx_proxy_final();\n}"
+  end
+
+  def test_picoruby_main_runs_under_fluxpinel_main
+    c = SpinelMrbgem::Dynamic.main_c("/p/tools/picoruby/picoruby.c")
+    assert_include c, %(#define main sx_picoruby_main\n#include "/p/tools/picoruby/picoruby.c"\n#undef main\n)
+    assert_include c, %(char *argv[] = { "picoruby", path ? strdup(path) : NULL, NULL };)
+    args = SpinelMrbgem::Dynamic.make_args(Fixtures.spinel_root(File.join(@tmp, "spinel")), "/k.rb", "/h")
+    assert_include args, "KERNEL_ENTRIES=SpinelMrbgemBridge.it,SpinelMrbgemBridge.main"
+    assert_include args, "KERNEL_MAIN=SpinelMrbgemBridge.main"
   end
 
   def test_proxy_c_of_a_dynamic_gem_reaches_the_script_through_the_bridge
@@ -68,11 +78,5 @@ class TestDynamic < Test::Unit::TestCase
     assert_include rake, %(SpinelMrbgem::Dynamic.setup(spec, dir: __dir__, name: "lively"))
     assert_nothing_raised { RubyVM::InstructionSequence.compile(rake) }
     assert File.file?(File.join(dir, "spinel_mrbgem", "spinel_mrbgem", "dynamic.rb"))
-  end
-
-  def test_a_spinel_without_fluxpinel_embed_mode_is_named
-    spinel = Fixtures.spinel_root(File.join(@tmp, "spinel"))
-    error = assert_raise(SpinelMrbgem::Error) { SpinelMrbgem::Dynamic.host_lib(spinel, "k.rb", File.join(@tmp, "out")) }
-    assert_include error.message, "fluxpinel has no embed mode"
   end
 end
