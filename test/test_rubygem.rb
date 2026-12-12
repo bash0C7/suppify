@@ -46,7 +46,7 @@ class TestRubygemDynamic < Test::Unit::TestCase
 
   def test_the_members_name_the_methods_each_class_defines_once_the_gem_is_required
     members = @gem.members
-    assert_equal %w[each_char_of fail! label name note say_bye say_hello table twin], members["Lively::Greeter"][0]
+    assert_equal %w[copies each_char_of fail! label name note recite say_bye say_hello table tidy twin], members["Lively::Greeter"][0]
     assert_equal [], members["Lively::Greeter"][1]
     assert_equal [[], []], members["Lively"]
     assert_not_include members.keys, "Lively::Error"

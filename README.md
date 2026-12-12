@@ -203,6 +203,9 @@ p Cure.peace.name
   but `respond_to?` does not ask `respond_to_missing?`.
 - **Output**: Fluxpinel's `$stdout` is flushed when a call into the gem returns and before a block runs, so
   the output of the gem and of the VM stay in order.
+- **Methods Fluxpinel lacks**: before it requires the gem, the bridge defines `UnboundMethod#dup`,
+  `Method#dup`, `Module#ruby2_keywords` and `Hash#compact!`, each one only when Fluxpinel lacks it. The
+  `dup` of a method looks the method up again by its name, and `ruby2_keywords` does nothing.
 - **No typed entries**: `Module.method` arguments and `--rbs` are refused.
 - **PicoRuby build**: `conf.picoruby(alloc_estalloc: false)` and `conf.femtoruby(alloc_libc: false)`, so the
   VM leaves libc's allocation to Fluxpinel. Values cross as the VM's own classes, so a program that calls

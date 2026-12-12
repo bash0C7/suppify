@@ -12,6 +12,42 @@ module SpinelMrbgem
 
     GEMS = {}
 
+    # The Ruby that the bridge runs under Fluxpinel before it requires the gem: each method that
+    # CRuby has and Fluxpinel lacks, defined only when calling it raises NoMethodError.
+    SUPPLEMENT = <<~RUBY
+      begin
+        Object.instance_method(:to_s).dup
+      rescue NoMethodError
+        class UnboundMethod
+          def dup = owner.instance_method(name)
+        end
+      end
+      begin
+        Object.new.method(:to_s).dup
+      rescue NoMethodError
+        class Method
+          def dup = receiver.method(name)
+        end
+      end
+      begin
+        Module.new do
+          def relay(*args) = args
+          ruby2_keywords :relay
+        end
+      rescue NoMethodError
+        class Module
+          private def ruby2_keywords(*names) = nil
+        end
+      end
+      begin
+        {}.compact!
+      rescue NoMethodError
+        class Hash
+          def compact! = reject! { |_, v| v.nil? }
+        end
+      end
+    RUBY
+
     #: (Array[Klass], Hash[String, Array[Array[String]]]) -> String
     def tables(classes, members)
       lists = classes.each_with_index.flat_map do |k, i|
@@ -51,6 +87,7 @@ module SpinelMrbgem
           end
 
           def self.start
+            Fluxpinel.eval(#{SUPPLEMENT.inspect})
             Fluxpinel.eval(#{"$LOAD_PATH.unshift(*#{includes.inspect})".inspect})
             @send = Fluxpinel.eval("->(r, n, a, k, b) { b ? r.public_send(n, *a, **k) { |*x| #{Proxy::BRIDGE}.yield_to(b, x) } : r.public_send(n, *a, **k) }")
             Fluxpinel.eval(#{"require #{feature.inspect}".inspect})

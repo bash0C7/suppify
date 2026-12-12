@@ -17,7 +17,7 @@ class TestDynamic < Test::Unit::TestCase
     assert_include ruby, "  ffi_func :sx_picoruby_run, [:str], :int\n"
     assert_include ruby, "  def self.main(args)\n    SpinelMrbgemPicoRuby.sx_picoruby_run(args[0])\n"
     assert_include ruby, %(  @slots = {"Lively" => 0, "Lively::Greeter" => 1}\n)
-    assert_include ruby, %(  def self.start\n    Fluxpinel.eval("$LOAD_PATH.unshift(*[\\"/g/lib\\"])")\n)
+    assert_include ruby, %(  def self.start\n    Fluxpinel.eval(#{SpinelMrbgem::Dynamic::SUPPLEMENT.inspect})\n    Fluxpinel.eval("$LOAD_PATH.unshift(*[\\"/g/lib\\"])")\n)
     assert_include ruby, %(    Fluxpinel.eval("require \\"lively\\"")\n    @classes[0] = Fluxpinel.eval("Lively")\n    @classes[1] = Fluxpinel.eval("Lively::Greeter")\n)
     assert_include ruby, "  #: () -> untyped\n  def self.it = SpinelMrbgemBridge\n"
     assert_include ruby, "SpinelMrbgemBridge.yield_to(b, x)"
@@ -27,7 +27,7 @@ class TestDynamic < Test::Unit::TestCase
 
   def test_the_tables_hold_the_methods_of_each_class_and_none_for_an_exception
     c = SpinelMrbgem::Dynamic.tables(@classes, @gem.members)
-    assert_include c, %(static const char *const sx_i2[] = { "each_char_of", "fail!", "label", "name", "note", "say_bye", "say_hello", "table", "twin", NULL };)
+    assert_include c, %(static const char *const sx_i2[] = { "copies", "each_char_of", "fail!", "label", "name", "note", "recite", "say_bye", "say_hello", "table", "tidy", "twin", NULL };)
     assert_include c, "static const char *const sx_i1[] = { NULL };"
     assert_include c, "static const char *const *const sx_inst[SX_N] = { sx_i0, sx_i1, sx_i2 };"
     assert_include c, "static const char *const *const sx_sing[SX_N] = { sx_s0, sx_s1, sx_s2 };"
@@ -56,6 +56,13 @@ class TestDynamic < Test::Unit::TestCase
     assert_include c, "  return SX_FLUXPINEL_MAIN(argc + 4, with);\n"
     assert_equal ["-Wl,-e,_sx_main"], SpinelMrbgem::Dynamic.entry_flags("arm64-darwin25")
     assert_equal ["-Wl,--wrap=main"], SpinelMrbgem::Dynamic.entry_flags("x86_64-linux")
+  end
+
+  def test_the_supplement_defines_nothing_in_a_ruby_that_has_the_methods
+    own = "[UnboundMethod, Method, Module, Hash].map { _1.instance_methods(false) + _1.private_instance_methods(false) }"
+    script = "before = #{own}\n#{SpinelMrbgem::Dynamic::SUPPLEMENT}\np before == #{own}\n"
+    out, status = Open3.capture2e(RbConfig.ruby, "-e", script)
+    assert_equal [true, "true\n"], [status.success?, out]
   end
 
   def test_proxy_c_of_a_dynamic_gem_reaches_the_script_through_the_bridge

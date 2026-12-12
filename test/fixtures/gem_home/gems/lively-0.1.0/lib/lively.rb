@@ -52,6 +52,19 @@ module Lively
       text = ""
       text << name << "!"
     end
+
+    def recite(*words)
+      words.join(" ")
+    end
+    ruby2_keywords :recite
+
+    def tidy
+      { name => 1, "none" => nil }.compact!.keys
+    end
+
+    def copies
+      [Greeter.instance_method(:twin).dup.name, method(:label).dup.name]
+    end
   end
 
   def self.method_missing(method, *args)
