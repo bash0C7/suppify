@@ -27,7 +27,7 @@ class TestDynamic < Test::Unit::TestCase
 
   def test_the_tables_hold_the_methods_of_each_class_and_none_for_an_exception
     c = SpinelMrbgem::Dynamic.tables(@classes, @gem.members)
-    assert_include c, %(static const char *const sx_i2[] = { "each_char_of", "fail!", "label", "name", "say_bye", "say_hello", "table", "twin", NULL };)
+    assert_include c, %(static const char *const sx_i2[] = { "each_char_of", "fail!", "label", "name", "note", "say_bye", "say_hello", "table", "twin", NULL };)
     assert_include c, "static const char *const sx_i1[] = { NULL };"
     assert_include c, "static const char *const *const sx_inst[SX_N] = { sx_i0, sx_i1, sx_i2 };"
     assert_include c, "static const char *const *const sx_sing[SX_N] = { sx_s0, sx_s1, sx_s2 };"
@@ -46,7 +46,16 @@ class TestDynamic < Test::Unit::TestCase
     assert_include c, %(char *argv[] = { "picoruby", path ? strdup(path) : NULL, NULL };)
     args = SpinelMrbgem::Dynamic.make_args(Fixtures.spinel_root(File.join(@tmp, "spinel")), "/k.rb", "/h")
     assert_include args, "KERNEL_ENTRIES=SpinelMrbgemBridge.it,SpinelMrbgemBridge.main"
-    assert_include args, "KERNEL_MAIN=SpinelMrbgemBridge.main"
+    assert_empty args.grep(/\AKERNEL_MAIN=/)
+  end
+
+  def test_the_binary_starts_fluxpinel_with_mutable_literals_and_the_bridge_main
+    c = SpinelMrbgem::Dynamic.main_c("/p/tools/picoruby/picoruby.c")
+    assert_include c, %(int sx_main(int argc, char **argv) {\n#else\nint __real_main(int argc, char **argv);\n#define SX_FLUXPINEL_MAIN __real_main\nint __wrap_main(int argc, char **argv) {\n#endif\n)
+    assert_include c, %(  with[1] = "--disable=frozen-string-literal";\n  with[2] = "-e";\n  with[3] = "SpinelMrbgemBridge.main(ARGV)";\n  with[4] = "--";\n)
+    assert_include c, "  return SX_FLUXPINEL_MAIN(argc + 4, with);\n"
+    assert_equal ["-Wl,-e,_sx_main"], SpinelMrbgem::Dynamic.entry_flags("arm64-darwin25")
+    assert_equal ["-Wl,--wrap=main"], SpinelMrbgem::Dynamic.entry_flags("x86_64-linux")
   end
 
   def test_proxy_c_of_a_dynamic_gem_reaches_the_script_through_the_bridge

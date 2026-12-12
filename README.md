@@ -215,8 +215,9 @@ and spinel's `packages/`, from where they are when the gem is built. `dynamic.js
 require paths, the classes and their methods. The build writes `gen/<name>_kernel.rb`, the bridge class
 through which the VM reaches the gem's objects, and generates `src/proxy.c` and `src/binding.c`. It builds
 Fluxpinel's host binary with the bridge as its kernel (`make host` in spinel's `fluxpinel`) and PicoRuby's
-`main` linked in, and that binary is the build's `picoruby` (`femtoruby`). Fluxpinel starts and calls the
-bridge's `main`, which runs PicoRuby with the command line. The gem's init adds each require path to
+`main` linked in, and that binary is the build's `picoruby` (`femtoruby`). The binary starts Fluxpinel with
+`--disable=frozen-string-literal`, so a string literal is mutable unless its file's magic comment freezes
+it, as in CRuby, and Fluxpinel calls the bridge's `main`, which runs PicoRuby with the command line. The gem's init adds each require path to
 `$LOAD_PATH` and requires the gem.
 
 `examples/rubicure` runs rubicure 4.2.3 this way. `Gemfile.lock` pins it and its dependencies; install them into

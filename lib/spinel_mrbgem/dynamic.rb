@@ -106,9 +106,13 @@ module SpinelMrbgem
       C
     end
 
+    # Returns the C that renames PicoRuby's +main+ (the file +picoruby+) to the bridge's
+    # +sx_picoruby_run+, and the binary's entry: it calls Fluxpinel's +main+ with
+    # --disable=frozen-string-literal and -e that runs the bridge's +main+ with the command line.
     #: (String) -> String
     def main_c(picoruby)
       <<~C
+        #include <stdlib.h>
         #include <string.h>
         #define main sx_picoruby_main
         #include #{picoruby.inspect}
@@ -117,7 +121,31 @@ module SpinelMrbgem
           char *argv[] = { "picoruby", path ? strdup(path) : NULL, NULL };
           return sx_picoruby_main(path ? 2 : 1, argv);
         }
+        #ifdef __APPLE__
+        int main(int argc, char **argv);
+        #define SX_FLUXPINEL_MAIN main
+        int sx_main(int argc, char **argv) {
+        #else
+        int __real_main(int argc, char **argv);
+        #define SX_FLUXPINEL_MAIN __real_main
+        int __wrap_main(int argc, char **argv) {
+        #endif
+          char **with = malloc(sizeof *with * (size_t)(argc + 5));
+          with[0] = argv[0];
+          with[1] = "--disable=frozen-string-literal";
+          with[2] = "-e";
+          with[3] = "#{Proxy::BRIDGE}.main(ARGV)";
+          with[4] = "--";
+          for (int i = 1; i <= argc; i++) with[i + 4] = argv[i];
+          return SX_FLUXPINEL_MAIN(argc + 4, with);
+        }
       C
+    end
+
+    # Returns the link flags that make the binary start at the entry of #main_c.
+    #: (?String) -> Array[String]
+    def entry_flags(platform = RUBY_PLATFORM)
+      platform.include?("darwin") ? ["-Wl,-e,_sx_main"] : ["-Wl,--wrap=main"]
     end
 
     #: (Rubygem, String, String, ?license: String, ?spinel: Spinel) -> String
@@ -183,7 +211,7 @@ module SpinelMrbgem
     #: (Spinel, String, String) -> Array[String]
     def make_args(spinel, kernel, host)
       ["SPINEL=#{spinel.root}", "RUBY=#{RbConfig.ruby}", "HOST=#{host}", "KERNEL=#{kernel}",
-       "KERNEL_ENTRIES=#{Proxy::BRIDGE}.it,#{Proxy::BRIDGE}.main", "KERNEL_MAIN=#{Proxy::BRIDGE}.main"]
+       "KERNEL_ENTRIES=#{Proxy::BRIDGE}.it,#{Proxy::BRIDGE}.main"]
     end
 
     #: (String, *String) -> String
@@ -216,7 +244,7 @@ module SpinelMrbgem
         bin.cc.run(main, src)
         all = isolate(main, build.libmruby_static, File.join(dir, "picoruby_all.o"))
         libs = [*build.linker.library_paths.map { "-L#{_1}" }, *build.linker.libraries.map { "-l#{_1}" },
-                *build.linker.flags_after_libraries]
+                *build.linker.flags_after_libraries, *entry_flags]
         make(fx, "#{host}/fluxpinel", *args, "HOST_LIBS=#{[all, *libs].join(' ')}")
         FileUtils.mkdir_p(File.dirname(exe))
         FileUtils.cp(File.join(host, "fluxpinel"), exe)

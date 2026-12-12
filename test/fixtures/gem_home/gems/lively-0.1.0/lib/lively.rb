@@ -47,6 +47,11 @@ module Lively
     def twin
       self.class.new(name + "2", loud: @loud)
     end
+
+    def note
+      text = ""
+      text << name << "!"
+    end
   end
 
   def self.method_missing(method, *args)

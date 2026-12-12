@@ -9,6 +9,7 @@ class TestDynamicIntegration < Test::Unit::TestCase
     p g.shout_now, g.shout_a("b", "c")
     p Lively.twice_ab
     p g.label(8), g.table.keys, g.table.values, g.twin.name
+    p g.note
     begin
       g.fail!
     rescue Lively::Error => e
@@ -31,6 +32,7 @@ class TestDynamicIntegration < Test::Unit::TestCase
     ["ann"]
     [[5, 3]]
     "ann2"
+    "ann!"
     [Lively::Error, "failed for ann"]
     :no_method
   OUT
