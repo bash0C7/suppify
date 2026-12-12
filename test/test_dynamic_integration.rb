@@ -79,7 +79,7 @@ class TestDynamicIntegration < Test::Unit::TestCase
 
   VMS.each do |vm, (bin, config)|
     define_method("test_a_gem_that_fluxpinel_runs_builds_into_#{vm}_and_runs") do
-      omit("FLUXPINEL_SPINEL (a built spinel whose fluxpinel has src/fluxpinel_embed.h), cc and PICORUBY_ROOT are required") if !Fixtures.fluxpinel? || Fixtures.which("cc").empty? || !File.exist?(File.join(ROOT, "Rakefile"))
+      omit("SPINEL (a built spinel with fluxpinel), cc and PICORUBY_ROOT are required") if !Fixtures.fluxpinel? || Fixtures.which("cc").empty? || !File.exist?(File.join(ROOT, "Rakefile"))
       Dir.mktmpdir do |dir|
         gem = nil
         capture_output { gem = Fixtures.lively_dynamic_gem(dir) }
@@ -90,7 +90,7 @@ class TestDynamicIntegration < Test::Unit::TestCase
           #{config.gsub(/^/, '  ')}  conf.gem gemdir: #{gem.inspect}
           end
         RB
-        out, status = Open3.capture2e({ "MRUBY_CONFIG" => "#{dir}/build.rb", "MRUBY_BUILD_DIR" => "#{dir}/build", "SPINEL" => Fixtures.fluxpinel_spinel },
+        out, status = Open3.capture2e({ "MRUBY_CONFIG" => "#{dir}/build.rb", "MRUBY_BUILD_DIR" => "#{dir}/build", "SPINEL" => Fixtures.spinel },
                                       RbConfig.ruby, Gem.bin_path("rake", "rake"), "-j8", chdir: ROOT)
         assert status.success?, out.lines.last(30).join
         extra, extra_out = EXTRAS.fetch(vm)

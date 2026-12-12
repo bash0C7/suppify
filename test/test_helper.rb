@@ -48,11 +48,9 @@ LIVELY = File.join(GEM_HOME, "gems/lively-0.1.0")
 
 def lively_spec = Gem::Specification.load(File.join(GEM_HOME, "specifications/lively-0.1.0.gemspec"))
 
-def fluxpinel_spinel = ENV.fetch("FLUXPINEL_SPINEL", "")
+def fluxpinel? = !spinel.empty? && File.file?(File.join(SpinelMrbgem::Spinel.new(bin: spinel).root, "fluxpinel", "Makefile"))
 
-def fluxpinel? = !fluxpinel_spinel.empty? && File.file?(File.join(SpinelMrbgem::Spinel.new(bin: fluxpinel_spinel).root, "fluxpinel", "Makefile"))
-
-def lively_dynamic_gem(dir, spinel: SpinelMrbgem::Spinel.new(bin: fluxpinel_spinel))
+def lively_dynamic_gem(dir, spinel: SpinelMrbgem::Spinel.new(bin: self.spinel))
   SpinelMrbgem::CLI.run(["--gem", "lively", "--dynamic", "-d", dir], spinel:, gems: Gems.new([lively_spec]))
   File.join(dir, "picoruby-lively")
 end

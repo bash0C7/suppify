@@ -51,7 +51,6 @@ module SpinelMrbgem
           end
 
           def self.start
-            Fluxpinel.frozen_string_literal(0)
             Fluxpinel.eval(#{"$LOAD_PATH.unshift(*#{includes.inspect})".inspect})
             @send = Fluxpinel.eval("->(r, n, a, k, b) { b ? r.public_send(n, *a, **k) { |*x| #{Proxy::BRIDGE}.yield_to(b, x) } : r.public_send(n, *a, **k) }")
             Fluxpinel.eval(#{"require #{feature.inspect}".inspect})

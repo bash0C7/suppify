@@ -189,9 +189,9 @@ Rubicure::Girl.sleep_sec = 0
 p Cure.peace.name
 ```
 
-- **Requirements**: `SPINEL` names a spinel checkout whose `fluxpinel` has embed mode
-  (`fluxpinel/src/fluxpinel_embed.h`) and is built (`make -C fluxpinel`). The PicoRuby build is a host
-  build (POSIX), and the gem runs `make host-lib` in that `fluxpinel` when it is built.
+- **Requirements**: `SPINEL` names a built spinel checkout, whose `fluxpinel` builds a host binary
+  (`make host`, which links libffi). The PicoRuby build is a host build (POSIX) with
+  `picoruby-bin-picoruby`.
 - **Classes**: the VM's classes are those of `--gem NAME`. Each defines the public instance and singleton
   methods that CRuby has after it requires the gem, less the ones `Object`, `Kernel` and `BasicObject`
   own, so a method that `require` defines with `define_method` is among them. A call to any other method,
@@ -213,9 +213,11 @@ The gem's `kernel/load_path/<i>/` holds the whole directory of the gem and of ea
 except a dependency of which spinel has a package (`packages/<name>`). The binary reads those directories,
 and spinel's `packages/`, from where they are when the gem is built. `dynamic.json` holds the feature, the
 require paths, the classes and their methods. The build writes `gen/<name>_kernel.rb`, the bridge class
-through which the VM reaches the gem's objects, builds it with Fluxpinel into `gen/host/embed.o`, and
-generates `src/proxy.c` and `src/binding.c`. The gem's init starts Fluxpinel with
-`--disable=frozen-string-literal` and a `-I` for each require path, and the gem's end ends it.
+through which the VM reaches the gem's objects, and generates `src/proxy.c` and `src/binding.c`. It builds
+Fluxpinel's host binary with the bridge as its kernel (`make host` in spinel's `fluxpinel`) and PicoRuby's
+`main` linked in, and that binary is the build's `picoruby` (`femtoruby`). Fluxpinel starts and calls the
+bridge's `main`, which runs PicoRuby with the command line. The gem's init adds each require path to
+`$LOAD_PATH` and requires the gem.
 
 `examples/rubicure` runs rubicure 4.2.3 this way. `Gemfile.lock` pins it and its dependencies; install them into
 the directory that git ignores, then generate the gem:
@@ -366,8 +368,8 @@ The integration tests run when their tools are present:
 | `test_call_integration.rb` | spinel, `cc` |
 | `test_newlib_integration.rb` | spinel, `arm-none-eabi-gcc`; the board run also `qemu-arm` |
 | `test_picoruby_integration.rb` | spinel, `cc`, a PicoRuby checkout in `PICORUBY_ROOT` |
-| `test_dynamic_integration.rb` | `FLUXPINEL_SPINEL` (a built spinel whose `fluxpinel` has `src/fluxpinel_embed.h`), `cc`, `PICORUBY_ROOT` |
-| `test_rubicure_integration.rb` | `FLUXPINEL_SPINEL`, `cc`, `PICORUBY_ROOT`, and the gems of `examples/rubicure` installed in its `gem_home` |
+| `test_dynamic_integration.rb` | `SPINEL` (a built spinel with `fluxpinel`), libffi, `cc`, `PICORUBY_ROOT` |
+| `test_rubicure_integration.rb` | `SPINEL`, libffi, `cc`, `PICORUBY_ROOT`, and the gems of `examples/rubicure` installed in its `gem_home` |
 | `test_example_integration.rb` | spinel, `cc`, `PICORUBY_ROOT`; the board build also `arm-none-eabi-gcc` with newlib, and the board run `qemu-arm` |
 
 `qemu-arm` runs on a Linux host only.

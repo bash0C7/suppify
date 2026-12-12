@@ -17,7 +17,7 @@ class TestDynamic < Test::Unit::TestCase
     assert_include ruby, "  ffi_func :sx_picoruby_run, [:str], :int\n"
     assert_include ruby, "  def self.main(args)\n    SpinelMrbgemPicoRuby.sx_picoruby_run(args[0])\n"
     assert_include ruby, %(  @slots = {"Lively" => 0, "Lively::Greeter" => 1}\n)
-    assert_include ruby, %(  def self.start\n    Fluxpinel.frozen_string_literal(0)\n    Fluxpinel.eval("$LOAD_PATH.unshift(*[\\"/g/lib\\"])")\n)
+    assert_include ruby, %(  def self.start\n    Fluxpinel.eval("$LOAD_PATH.unshift(*[\\"/g/lib\\"])")\n)
     assert_include ruby, %(    Fluxpinel.eval("require \\"lively\\"")\n    @classes[0] = Fluxpinel.eval("Lively")\n    @classes[1] = Fluxpinel.eval("Lively::Greeter")\n)
     assert_include ruby, "  #: () -> untyped\n  def self.it = SpinelMrbgemBridge\n"
     assert_include ruby, "SpinelMrbgemBridge.yield_to(b, x)"

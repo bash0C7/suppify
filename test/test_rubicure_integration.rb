@@ -29,7 +29,7 @@ class TestRubicureIntegration < Test::Unit::TestCase
   }.freeze
 
   def setup
-    omit("FLUXPINEL_SPINEL, cc, PICORUBY_ROOT and the gems of examples/rubicure in gem_home are required") if !Fixtures.fluxpinel? || Fixtures.which("cc").empty? ||
+    omit("SPINEL (a built spinel with fluxpinel), cc, PICORUBY_ROOT and the gems of examples/rubicure in gem_home are required") if !Fixtures.fluxpinel? || Fixtures.which("cc").empty? ||
                                                                                                          !File.exist?(File.join(ROOT, "Rakefile")) ||
                                                                                                          !File.file?(File.join(GEM_HOME, "specifications/rubicure-4.2.3.gemspec"))
   end
@@ -45,7 +45,7 @@ class TestRubicureIntegration < Test::Unit::TestCase
           #{config.gsub(/^/, '  ')}  conf.gem gemdir: #{gem.inspect}
           end
         RB
-        out, status = Open3.capture2e({ "MRUBY_CONFIG" => "#{dir}/build.rb", "MRUBY_BUILD_DIR" => "#{dir}/build", "SPINEL" => Fixtures.fluxpinel_spinel },
+        out, status = Open3.capture2e({ "MRUBY_CONFIG" => "#{dir}/build.rb", "MRUBY_BUILD_DIR" => "#{dir}/build", "SPINEL" => Fixtures.spinel },
                                       RbConfig.ruby, Gem.bin_path("rake", "rake"), "-j8", chdir: ROOT)
         assert status.success?, out.lines.last(30).join
         File.write("#{dir}/prog.rb", (vm == :mrubyc ? %(require "rubicure"\n) : "") + File.read("#{EXAMPLE}/prog.rb"))
@@ -58,7 +58,7 @@ class TestRubicureIntegration < Test::Unit::TestCase
   #: (String) -> String
   def generate(dir)
     out, status = Bundler.with_unbundled_env do
-      Open3.capture2e({ "GEM_HOME" => GEM_HOME, "GEM_PATH" => GEM_HOME, "SPINEL" => Fixtures.fluxpinel_spinel },
+      Open3.capture2e({ "GEM_HOME" => GEM_HOME, "GEM_PATH" => GEM_HOME, "SPINEL" => Fixtures.spinel },
                       RbConfig.ruby, File.expand_path("../spinel-mrbgem.rb", __dir__), "--gem", "rubicure", "--dynamic", "-d", dir)
     end
     assert status.success?, out
