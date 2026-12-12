@@ -15,7 +15,7 @@ kernelのplain C契約（型付きentry）も同じgemに入る。別のtoolは`
 - `lib/spinel_mrbgem/mrbgem.rb` — gemディレクトリと`mrbgem.rake`の書き出し、build時のC生成（runtimeの同梱を含む）とbuild設定（`machine_flags` / `target_cc` / `compile_flags` / `add_flags` / `link`）
 - `lib/spinel_mrbgem/proxy.rb` — rubygemのclass: kernelのbridge class（Ruby）と、VMのclassを定義して呼び出しを`sp_ext_send_kw`に渡す`proxy.c`
 - `lib/spinel_mrbgem/rubygem.rb` — installed rubygem: `require`の解決先（依存gem込み）、feature、`sig/`、CRubyで読む公開module methodとclass、`--dynamic`のためのclassごとのmethodとgemごとのdirectory
-- `lib/spinel_mrbgem/dynamic.rb` — `--gem --dynamic`: spinelが拒否するgemをfluxpinel（spinelのinterpreter）に任せるgem。bridge class（Ruby）、fluxpinelのhost library（`make host-lib`）のbuildとlink、`binding.c`、gemの書き出しと`mrbgem.rake`
+- `lib/spinel_mrbgem/dynamic.rb` — `--gem --dynamic`: spinelが拒否するgemをfluxpinel（spinelのinterpreter）に任せるgem。bridge class（Ruby）とgemより先に読ませる補い、PicoRubyをlinkしたfluxpinelのhost build（`make host`）とその入口、`binding.c`、gemの書き出しと`mrbgem.rake`
 - `lib/spinel_mrbgem/cli.rb` — コマンドライン（kernel、`--gem`、`--gem --dynamic`）
 - `lib/spinel_mrbgem.rb` — `Error`と各fileのrequire
 - `spinel-mrbgem.rb` — コマンドラインの入口
